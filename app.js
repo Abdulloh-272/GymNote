@@ -21,6 +21,7 @@ async function load(){
     const res=await api('GET','entries');
     data=[...res.entries,...data.filter(x=>!res.entries.some(e=>e.id===x.id))];
     meta={...meta,...res.meta};
+    if(res.admin)api('GET','stats').then(x=>{stats=x;$('admin').hidden=false;showStats()},()=>{});
   }catch(e){loadError=true}
   loading=false;render();hint();
 }
@@ -110,10 +111,10 @@ function translate(){
 }
 $('lang').onclick=()=>{lang=lang==='ru'?'en':'ru';try{localStorage.setItem(KEY+'-lang',lang)}catch(e){}translate()};
 const X={
-ru:{finish:'Завершить и сохранить тренировку',finished:'Тренировка сохранена',t0:'Тренировка',t1:'История',t2:'Прогресс',rest:'Отдых, секунд',stop:'Стоп',prog:'Программы',pname:'Название, например «День груди»',psave:'Сохранить тренировку за эту дату как программу',pnone:'Сначала запишите упражнения за выбранную дату и введите название.',chart:'Лучший вес по дням',recs:'Личные рекорды',body:'Вес тела, кг (на выбранную в тренировке дату)',bsave:'Записать вес',edit:'Изменить',cancel:'Отменить изменение',rec:'Новый рекорд!',nodata:'Пока нет данных.',reps:'повт.'},
-en:{finish:'Finish and save workout',finished:'Workout saved',t0:'Workout',t1:'History',t2:'Progress',rest:'Rest, seconds',stop:'Stop',prog:'Programs',pname:'Name, e.g. “Chest day”',psave:'Save this date’s workout as a program',pnone:'Log exercises for the chosen date and enter a name first.',chart:'Best weight by day',recs:'Personal records',body:'Body weight, kg (for the date chosen in Workout)',bsave:'Save weight',edit:'Edit',cancel:'Cancel editing',rec:'New record!',nodata:'No data yet.',reps:'reps'}};
+ru:{adm:'Админ-панель',total:'Всего пользователей',week:'Заходили за 7 дней',finish:'Завершить и сохранить тренировку',finished:'Тренировка сохранена',t0:'Тренировка',t1:'История',t2:'Прогресс',rest:'Отдых, секунд',stop:'Стоп',prog:'Программы',pname:'Название, например «День груди»',psave:'Сохранить тренировку за эту дату как программу',pnone:'Сначала запишите упражнения за выбранную дату и введите название.',chart:'Лучший вес по дням',recs:'Личные рекорды',body:'Вес тела, кг (на выбранную в тренировке дату)',bsave:'Записать вес',edit:'Изменить',cancel:'Отменить изменение',rec:'Новый рекорд!',nodata:'Пока нет данных.',reps:'повт.'},
+en:{adm:'Admin panel',total:'Total users',week:'Active in the last 7 days',finish:'Finish and save workout',finished:'Workout saved',t0:'Workout',t1:'History',t2:'Progress',rest:'Rest, seconds',stop:'Stop',prog:'Programs',pname:'Name, e.g. “Chest day”',psave:'Save this date’s workout as a program',pnone:'Log exercises for the chosen date and enter a name first.',chart:'Best weight by day',recs:'Personal records',body:'Body weight, kg (for the date chosen in Workout)',bsave:'Save weight',edit:'Edit',cancel:'Cancel editing',rec:'New record!',nodata:'No data yet.',reps:'reps'}};
 const u=k=>X[lang][k];
-let meta={programs:[],weights:{}}, editing=null, month=new Date(), timer;
+let stats=null, meta={programs:[],weights:{}}, editing=null, month=new Date(), timer;
 const btn=(text,cls,fn)=>{const b=el('button',text,cls);b.type='button';b.onclick=fn;return b};
 const top1=list=>Math.max(0,...list.flatMap(e=>e.sets.map(s=>s.w)));
 function fill(name,sets){$('ex').value=name;$('rows').replaceChildren();sets.forEach(s=>addRow(s.w||'',s.r));hint()}
@@ -155,7 +156,9 @@ function calendar(){
   }
   box.replaceChildren(head,grid);
 }
+function showStats(){$('stats').textContent=stats?u('total')+': '+stats.total+' · '+u('week')+': '+stats.week:''}
 function extra(){
+  showStats();
   document.querySelectorAll('[data-x]').forEach(e=>e.textContent=u(e.dataset.x));
   $('pname').placeholder=u('pname');
   const names=[...new Set(data.map(e=>e.name))], chosen=$('pick').value;
