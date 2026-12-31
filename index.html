@@ -1,0 +1,171 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>GymNote</title>
+<meta name="claude:search" content="Мобильный дневник тренировок. Записываете упражнение, подходы, вес и повторения и смотрите историю по дням. Интерфейс на русском и английском.">
+<link href="https://fonts.googleapis.com/css2?family=Manrope:wght@500;700&family=Oswald:wght@600&display=swap" rel="stylesheet">
+<style>
+:root{box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px);--bg:#e9edf0;--card:#fff;--ink:#17222b;--mute:#5d6b76;--line:#c9d1d8;--blue:#1d5fd1;--red:#c8323a;color-scheme:light}
+@media(prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#141b21;--card:#1f2931;--ink:#edf1f4;--mute:#9aa8b3;--line:#3a4751;--blue:#3f7fe8;--red:#ff7178;color-scheme:dark}}
+:root[data-theme="dark"]{--bg:#141b21;--card:#1f2931;--ink:#edf1f4;--mute:#9aa8b3;--line:#3a4751;--blue:#3f7fe8;--red:#ff7178;color-scheme:dark}
+*{box-sizing:inherit;margin:0}
+html{scroll-padding-top:env(safe-area-inset-top,0px)}
+body{background:var(--bg);color:var(--ink);font:500 16px/1.45 Manrope,system-ui,sans-serif}
+main{max-width:480px;margin:auto;padding:20px 16px 40px}
+h1{font:600 38px/1 Oswald,Impact,sans-serif;border-bottom:8px solid var(--ink);padding-bottom:10px;margin-bottom:18px}
+h1{display:flex;justify-content:space-between;align-items:center}
+#lang{border:2px solid var(--line);padding:0 14px}
+h2{font:600 24px Oswald,Impact,sans-serif;margin:28px 0 8px}
+label{display:block;font-size:14px;color:var(--mute);margin:12px 0 4px}
+input{width:100%;min-width:0;font:700 17px Manrope,system-ui,sans-serif;color:var(--ink);background:var(--card);border:2px solid var(--line);border-radius:8px;padding:11px}
+input:focus,button:focus-visible{outline:3px solid var(--blue);outline-offset:1px}
+.row{display:grid;grid-template-columns:28px 1fr 1fr 40px;gap:8px;align-items:center;margin-bottom:8px}
+.head{color:var(--mute);font-size:14px;margin:16px 0 4px}
+.n{font:600 20px Oswald,Impact,sans-serif;text-align:center}
+button{font:700 16px Manrope,system-ui,sans-serif;border:0;border-radius:8px;cursor:pointer;background:none;color:var(--ink);min-height:44px}
+.add{width:100%;border:2px dashed var(--line)}
+.save{width:100%;background:var(--blue);color:#fff;margin-top:12px;min-height:54px}
+#hint,#msg{font-size:14px;color:var(--mute);margin-top:6px}
+.entry{background:var(--card);border-radius:8px;padding:12px 14px;margin-bottom:8px}
+.entry header{display:flex;justify-content:space-between;align-items:center;gap:8px}
+.entry b{font-size:17px;overflow-wrap:anywhere}
+.del{color:var(--red);font-size:14px;flex:none}
+.sets{display:flex;flex-wrap:wrap;gap:6px;margin-top:4px}
+.sets span{border:2px solid var(--line);border-radius:6px;padding:3px 8px;font-variant-numeric:tabular-nums}
+h3{font-size:14px;color:var(--mute);margin:16px 0 6px}
+</style>
+<script src="https://telegram.org/js/telegram-web-app.js"></script>
+</head>
+<body>
+<main>
+<h1>GymNote<button type="button" id="lang"></button></h1>
+<form id="f" novalidate>
+<label for="date" data-t="date">Дата</label>
+<input type="date" id="date">
+<label for="ex" data-t="ex">Упражнение</label>
+<input id="ex" list="names" placeholder="Например, жим лёжа" autocomplete="off">
+<datalist id="names"></datalist>
+<p id="hint"></p>
+<div class="row head"><span></span><span data-t="w">Вес, кг</span><span data-t="r">Повторы</span><span></span></div>
+<div id="rows"></div>
+<button type="button" class="add" id="add" data-t="add">Добавить подход</button>
+<button class="save" data-t="save">Сохранить упражнение</button>
+<p id="msg" role="status"></p>
+</form>
+<h2 data-t="hist">История</h2>
+<div id="hist"></div>
+<section id="admin" hidden><h2 data-t="adm">Админ</h2><button type="button" class="add" id="show" data-t="show">Показать пользователей</button><div id="users"></div></section>
+<p class="head" data-t="note">Администратор приложения видит ваши записи.</p>
+</main>
+<script>
+const $=id=>document.getElementById(id), KEY='gymnote';
+const T={
+ru:{adm:'Админ',show:'Показать пользователей',note:'Администратор приложения видит ваши записи.',load:'Загружаю…',loadfail:'Не удалось загрузить записи. Закройте и откройте приложение снова.',date:'Дата',ex:'Упражнение',ph:'Например, жим лёжа',w:'Вес, кг',r:'Повторы',add:'Добавить подход',save:'Сохранить упражнение',hist:'История',kg:'кг',body:'свой вес',del:'Удалить',sure:'Точно удалить?',x:'Убрать подход',empty:'Пока пусто. Запишите первое упражнение выше.',last:'Прошлый раз',broken:'Не удалось открыть память браузера, сохранить нельзя.',fail:'Не получилось. Проверьте интернет и попробуйте ещё раз.',bad:'Укажите дату, упражнение и повторы в каждом подходе (вес — числом).',ok:'Сохранено',loc:'ru-RU',other:'EN'},
+en:{adm:'Admin',show:'Show users',note:'The app administrator can see your entries.',load:'Loading…',loadfail:'Could not load your entries. Close the app and open it again.',date:'Date',ex:'Exercise',ph:'For example, bench press',w:'Weight, kg',r:'Reps',add:'Add set',save:'Save exercise',hist:'History',kg:'kg',body:'bodyweight',del:'Delete',sure:'Delete for sure?',x:'Remove set',empty:'Nothing here yet. Log your first exercise above.',last:'Last time',broken:'Browser storage could not be opened, so saving is off.',fail:'That did not work. Check your connection and try again.',bad:'Enter a date, an exercise and reps for every set (weight as a number).',ok:'Saved',loc:'en-GB',other:'RU'}};
+let lang='ru';
+try{if(localStorage.getItem(KEY+'-lang')==='en')lang='en'}catch(e){}
+const t=k=>T[lang][k];
+const tg=window.Telegram&&window.Telegram.WebApp;
+if(tg&&tg.initData){tg.ready();tg.expand();document.documentElement.dataset.theme=tg.colorScheme}
+let data=[], loading=true, loadError=false;
+async function api(method,path,body){
+  const res=await fetch('api/'+path,{method,headers:{'Content-Type':'application/json','X-Telegram-Init-Data':tg?tg.initData:''},body:body&&JSON.stringify(body)});
+  if(!res.ok)throw new Error(res.status);
+  return res.json();
+}
+const el=(tag,text,cls)=>{const e=document.createElement(tag);if(text)e.textContent=text;if(cls)e.className=cls;return e};
+const day=d=>new Date(d+'T12:00').toLocaleDateString(t('loc'),{day:'numeric',month:'long',year:'numeric',weekday:'short'});
+const fmt=s=>(s.w?s.w+' '+t('kg'):t('body'))+' × '+s.r;
+async function load(){
+  try{
+    const res=await api('GET','entries');
+    data=[...res.entries,...data.filter(x=>!res.entries.some(e=>e.id===x.id))];
+    if(res.admin)$('admin').hidden=false;
+  }catch(e){loadError=true}
+  loading=false;render();hint();
+}
+async function showAdmin(){
+  const box=$('users');
+  try{
+    const rows=await api('GET','admin'), users=new Map();
+    rows.forEach(r=>{if(!users.has(r.user_id))users.set(r.user_id,[]);users.get(r.user_id).push(r)});
+    box.replaceChildren(...[...users.values()].map(list=>{
+      const d=el('details','','entry');
+      d.append(el('summary',list[0].who+' ('+list.length+')'));
+      list.forEach(e=>d.append(el('p',day(e.date)+' · '+e.name+': '+e.sets.map(fmt).join(', '))));
+      return d;
+    }));
+  }catch(e){box.textContent=t('loadfail')}
+}
+function addRow(w='',r=''){
+  const row=el('div','','row'), n=el('span','','n');
+  const a=el('input'), b=el('input'), x=el('button','✕');
+  a.inputMode='decimal';a.value=w;a.setAttribute('aria-label',t('w'));
+  b.inputMode='numeric';b.value=r;b.setAttribute('aria-label',t('r'));
+  x.type='button';x.setAttribute('aria-label',t('x'));
+  x.onclick=()=>{if($('rows').children.length>1){row.remove();number()}};
+  row.append(n,a,b,x);$('rows').append(row);number();
+}
+function number(){[...$('rows').children].forEach((r,i)=>r.firstChild.textContent=i+1)}
+function hint(){
+  const q=$('ex').value.trim().toLowerCase();
+  const last=[...data].sort((a,b)=>b.date.localeCompare(a.date)||b.id-a.id).find(e=>e.name.toLowerCase()===q);
+  $('hint').textContent=last?t('last')+' ('+day(last.date)+'): '+last.sets.map(fmt).join(', '):'';
+}
+function render(){
+  const h=$('hist');h.replaceChildren();
+  $('names').replaceChildren(...[...new Set(data.map(e=>e.name))].map(n=>{const o=el('option');o.value=n;return o}));
+  if(loading||loadError){h.append(el('p',t(loading?'load':'loadfail')));if(!data.length)return}
+  if(!data.length){h.append(el('p',t('empty')));return}
+  let prev='';
+  [...data].sort((a,b)=>b.date.localeCompare(a.date)||b.id-a.id).forEach(e=>{
+    if(e.date!==prev){h.append(el('h3',day(e.date)));prev=e.date}
+    const card=el('div','','entry'), top=el('header'), del=el('button',t('del'),'del'), sets=el('div','','sets');
+    del.onclick=()=>{
+      if(del.dataset.sure){del.disabled=true;api('DELETE','entries/'+e.id).then(()=>{data=data.filter(x=>x.id!==e.id);render();hint()},()=>{del.disabled=false;$('msg').textContent=t('fail')});return}
+      del.dataset.sure=1;del.textContent=t('sure');
+      setTimeout(()=>{delete del.dataset.sure;del.textContent=t('del')},3000);
+    };
+    top.append(el('b',e.name),del);
+    e.sets.forEach(s=>sets.append(el('span',fmt(s))));
+    card.append(top,sets);h.append(card);
+  });
+}
+$('add').onclick=()=>{const l=$('rows').lastChild.querySelectorAll('input');addRow(l[0].value,l[1].value)};
+$('ex').oninput=hint;
+$('f').onsubmit=ev=>{
+  ev.preventDefault();
+  const name=$('ex').value.trim(), sets=[];
+  let bad=!name||!$('date').value;
+  [...$('rows').children].forEach(row=>{
+    const [a,b]=row.querySelectorAll('input');
+    const w=Number(a.value.replace(',','.')||0), r=Number(b.value);
+    if(!Number.isInteger(r)||r<1||!(w>=0))bad=true; else sets.push({w,r});
+  });
+  if(bad){$('msg').textContent=t('bad');return}
+  const btn=document.querySelector('.save');
+  if(btn.disabled)return;
+  const entry={id:Date.now(),date:$('date').value,name,sets};
+  btn.disabled=true;
+  api('POST','entries',entry).then(()=>{
+    data.push(entry);
+    $('msg').textContent=t('ok');
+    $('ex').value='';$('hint').textContent='';$('rows').replaceChildren();addRow();render();
+  },()=>{$('msg').textContent=t('fail')}).finally(()=>{btn.disabled=false});
+};
+function translate(){
+  document.documentElement.lang=lang;
+  document.querySelectorAll('[data-t]').forEach(e=>e.textContent=t(e.dataset.t));
+  $('ex').placeholder=t('ph');$('lang').textContent=t('other');$('msg').textContent='';
+  [...$('rows').children].forEach(row=>{const c=row.children;c[1].setAttribute('aria-label',t('w'));c[2].setAttribute('aria-label',t('r'));c[3].setAttribute('aria-label',t('x'))});
+  render();hint();
+}
+$('lang').onclick=()=>{lang=lang==='ru'?'en':'ru';try{localStorage.setItem(KEY+'-lang',lang)}catch(e){}translate()};
+const now=new Date();
+$('date').value=new Date(now-now.getTimezoneOffset()*6e4).toISOString().slice(0,10);
+addRow();translate();$('show').onclick=showAdmin;load();
+</script>
+</body>
+</html>
