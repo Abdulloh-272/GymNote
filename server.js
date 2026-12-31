@@ -3,7 +3,7 @@ const crypto = require('crypto');
 const path = require('path');
 const { Pool } = require('pg');
 
-const { DATABASE_URL, BOT_TOKEN, ADMIN_ID = '', PORT = 3000 } = process.env;
+const { DATABASE_URL, BOT_TOKEN, PORT = 3000 } = process.env;
 if (!DATABASE_URL || !BOT_TOKEN) throw new Error('Задайте DATABASE_URL и BOT_TOKEN');
 
 const db = new Pool({ connectionString: DATABASE_URL });
@@ -31,20 +31,10 @@ app.use('/api', (req, res, next) => {
   req.user ? next() : res.status(401).json({});
 });
 
-const isAdmin = user => String(user.id) === ADMIN_ID.trim();
-
-app.get('/api/stats', route(async (req, res) => {
-  if (!isAdmin(req.user)) return res.status(403).json({});
-  const { rows } = await db.query(`SELECT count(*)::int AS total,
-    count(*) FILTER (WHERE seen > now() - interval '7 days')::int AS week FROM users`);
-  res.json(rows[0]);
-}));
-
 app.get('/api/entries', route(async (req, res) => {
-  await db.query('INSERT INTO users VALUES ($1, now()) ON CONFLICT (user_id) DO UPDATE SET seen=now()', [req.user.id]);
   const { rows } = await db.query('SELECT id, date, name, sets FROM entries WHERE user_id=$1', [req.user.id]);
   const m = await db.query('SELECT data FROM meta WHERE user_id=$1', [req.user.id]);
-  res.json({ admin: isAdmin(req.user), meta: m.rows[0]?.data || {}, entries: rows.map(r => ({ ...r, id: Number(r.id) })) });
+  res.json({ meta: m.rows[0]?.data || {}, entries: rows.map(r => ({ ...r, id: Number(r.id) })) });
 }));
 
 app.post('/api/entries', route(async (req, res) => {
@@ -114,9 +104,7 @@ db.query(`CREATE TABLE IF NOT EXISTS entries (
   user_id BIGINT, id BIGINT, who TEXT, date TEXT, name TEXT, sets JSONB,
   PRIMARY KEY (user_id, id));
   CREATE TABLE IF NOT EXISTS meta (user_id BIGINT PRIMARY KEY, data JSONB);
-  CREATE TABLE IF NOT EXISTS reminders (user_id BIGINT PRIMARY KEY, due TIMESTAMPTZ, lang TEXT);
-  CREATE TABLE IF NOT EXISTS users (user_id BIGINT PRIMARY KEY, seen TIMESTAMPTZ);
-  INSERT INTO users SELECT DISTINCT user_id, now() FROM entries ON CONFLICT DO NOTHING`)
+  CREATE TABLE IF NOT EXISTS reminders (user_id BIGINT PRIMARY KEY, due TIMESTAMPTZ, lang TEXT)`)
   .then(async () => {
     const { rows } = await db.query('SELECT * FROM reminders');
     rows.forEach(x => schedule(String(x.user_id), x.due.getTime(), x.lang));
